@@ -32,10 +32,10 @@ Run the [Antigravity CLI (`agy`)](https://antigravity.google/cli) inside a harde
    cd dagy
    ```
 
-2. **Source the helper script in your `~/.bashrc`:**
+2. **Source the helper script in your `~/.bashrc` (from inside the cloned directory):**
 
    ```bash
-   echo 'source /path/to/dagy/agy-bashrc.sh' >> ~/.bashrc
+   echo "source \"$(pwd)/agy-bashrc.sh\"" >> ~/.bashrc
    source ~/.bashrc
    ```
 
