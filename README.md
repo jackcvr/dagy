@@ -147,3 +147,7 @@ You can override defaults via environment variables before or after sourcing `ag
   ```bash
   docker volume rm "${AGY_DOCKER_VOLUME:-agy-config}"
   ```
+
+## License
+
+This project is licensed under the MIT License — see [LICENSE](LICENSE) for details.
