@@ -26,6 +26,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && dbus-uuidgen --ensure \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Docker CLI, Buildx, and Compose plugins (client only; daemon runs in DinD sidecar)
+RUN set -eux; \
+    install -m 0755 -d /etc/apt/keyrings; \
+    curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc; \
+    chmod a+r /etc/apt/keyrings/docker.asc; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" \
+        > /etc/apt/sources.list.d/docker.list; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+        docker-ce-cli \
+        docker-buildx-plugin \
+        docker-compose-plugin; \
+    rm -rf /var/lib/apt/lists/*; \
+    docker --version; \
+    docker compose version
+
 # Install Antigravity CLI (agy) into /usr/local/bin owned by root (read-only at runtime)
 RUN set -eux; \
     export HOME=/tmp/agy-install; \
