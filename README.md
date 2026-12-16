@@ -92,7 +92,6 @@ Run the [Antigravity CLI (`agy`)](https://antigravity.google/cli) inside a harde
 | `dagy-c` | `dagy --continue` | Continue the most recent conversation. |
 | `dagy-r` | `dagy --resume` | Resume a previous conversation. |
 | `dagy-p` | `dagy --print` | Run in non-interactive print mode. |
-| `dagy-yolo` | `dagy` | Alias for `dagy`. |
 | `dagy-update` | `dagy-build --no-cache` | Rebuild the image without cache to pull the latest `agy` CLI. |
 
 ## Configuration
@@ -122,8 +121,8 @@ You can override defaults via environment variables before or after sourcing `ag
 
 ## How It Works
 
-- **[`Dockerfile`](Dockerfile)**: Based on `debian:bookworm-slim`. Installs `docker-ce-cli`, `docker-buildx-plugin`, `docker-compose-plugin` (client only, no daemon), `agy` into `/usr/local/bin/agy` (root-owned, read-only at runtime), and common CLI utilities (`git`, `ripgrep`, `jq`, `curl`, `less`, `tini`, `dbus`, `gnome-keyring`). Creates an unprivileged `agy` user with configurable `UID`/`GID` build args and sets `git config --system safe.directory /app`.
-- **[`entrypoint.sh`](entrypoint.sh)**: Runs under `tini`, prepares runtime/state directories, starts a private D-Bus session and unlocks `gnome-keyring-daemon` for headless OAuth token storage inside `$XDG_DATA_HOME/keyrings`, and then `exec`s `agy`.
+- **[`Dockerfile`](Dockerfile)**: Based on `debian:bookworm-slim`. Installs `docker-ce-cli`, `docker-buildx-plugin`, `docker-compose-plugin` (client only, no daemon), `pre-commit` (in a root-owned venv at `/opt/pre-commit`), `agy` into `/usr/local/bin/agy` (root-owned, read-only at runtime), and common CLI utilities (`git`, `ripgrep`, `jq`, `curl`, `less`, `python3`, `tini`, `dbus`, `gnome-keyring`). Creates an unprivileged `agy` user with configurable `UID`/`GID` build args and sets `git config --system safe.directory /app`.
+- **[`entrypoint.sh`](entrypoint.sh)**: Runs under `tini`, prepares runtime/state directories (including `PRE_COMMIT_HOME` inside the persistent config volume), starts a private D-Bus session and unlocks `gnome-keyring-daemon` for headless OAuth token storage inside `$XDG_DATA_HOME/keyrings`, and then `exec`s `agy`.
 - **[`agy-bashrc.sh`](agy-bashrc.sh)**: Manages the per-session DinD sidecar lifecycle (mTLS certs, readiness polling, graceful teardown on exit/interrupt), shell functions, aliases, and hardened `docker run` defaults.
 - **[`.dockerignore`](.dockerignore)**: Limits the Docker build context to `entrypoint.sh`.
 

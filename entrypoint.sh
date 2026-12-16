@@ -4,7 +4,10 @@ set -euo pipefail
 # Ensure runtime and persistent state directories exist (including on fresh volumes)
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp/runtime-$(id -u)}"
 mkdir -p -m 0700 "${XDG_RUNTIME_DIR}"
-mkdir -p "${HOME}/.gemini/antigravity-cli" "${XDG_DATA_HOME:-${HOME}/.local/share}/keyrings"
+mkdir -p \
+    "${HOME}/.gemini/antigravity-cli" \
+    "${PRE_COMMIT_HOME:-${HOME}/.gemini/cache/pre-commit}" \
+    "${XDG_DATA_HOME:-${HOME}/.local/share}/keyrings"
 
 # Start a private D-Bus session and unlock gnome-keyring for headless OAuth token storage
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && command -v dbus-daemon >/dev/null 2>&1; then

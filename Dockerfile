@@ -19,6 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         less \
         libsecret-1-0 \
         procps \
+        python3 \
+        python3-venv \
         ripgrep \
         tini \
         unzip \
@@ -42,6 +44,14 @@ RUN set -eux; \
     docker --version; \
     docker compose version
 
+# Install pre-commit into a root-owned virtualenv (read-only at runtime)
+RUN set -eux; \
+    python3 -m venv /opt/pre-commit; \
+    /opt/pre-commit/bin/pip install --no-cache-dir --upgrade pre-commit; \
+    ln -s /opt/pre-commit/bin/pre-commit /usr/local/bin/pre-commit; \
+    chown -R root:root /opt/pre-commit; \
+    pre-commit --version
+
 # Install Antigravity CLI (agy) into /usr/local/bin owned by root (read-only at runtime)
 RUN set -eux; \
     export HOME=/tmp/agy-install; \
@@ -64,6 +74,7 @@ RUN set -eux; \
     mkdir -p \
         /app \
         "/home/${USERNAME}/.gemini/antigravity-cli" \
+        "/home/${USERNAME}/.gemini/cache/pre-commit" \
         "/home/${USERNAME}/.gemini/xdg-data/keyrings"; \
     chown -R "${UID}:${GID}" /app "/home/${USERNAME}"
 
@@ -78,6 +89,7 @@ WORKDIR /app
 
 ENV HOME="/home/${USERNAME}" \
     XDG_DATA_HOME="/home/${USERNAME}/.gemini/xdg-data" \
+    PRE_COMMIT_HOME="/home/${USERNAME}/.gemini/cache/pre-commit" \
     LANG="C.UTF-8" \
     LC_ALL="C.UTF-8" \
     TERM="xterm-256color" \
