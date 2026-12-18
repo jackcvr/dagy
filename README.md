@@ -16,12 +16,14 @@ Run the [Antigravity CLI (`agy`)](https://antigravity.google/cli) inside a harde
 - **Host UID/GID matching**: Builds the container user with your host `UID`/`GID` so files edited in `/app` keep your ownership.
 - **Persistent auth & config**: Stores Antigravity CLI state and headless `gnome-keyring` OAuth tokens in a named Docker volume (`agy-config` by default).
 - **Flexible modes**: Standard DinD read-write (`dagy`), no-DinD (`dagy-nodind`), read-only review (`dagy-ro`), ephemeral (`dagy-tmp`), auth-only (`dagy-auth`), and shell debugging (`dagy-shell`).
+- **Transparent SOCKS5 routing (optional)**: Set `AGY_SOCKS_PORT` to force all container (and DinD) internet traffic transparently through a host SOCKS5 proxy (such as `ssh -fN -D 2222 ...`) using `--network=none`, a per-session Unix socket, and a `sing-box` TUN/Fake-IP sidecar—no extra Docker network, no proxy env vars, and zero direct egress.
 - **Pipe & TTY aware**: Automatically attaches `-it` for interactive terminals and `-i` when reading from piped stdin.
 
 ## Prerequisites
 
 - Docker
 - Bash (for sourcing `agy-bashrc.sh`)
+- `socat` *(only required if using transparent SOCKS5 routing via `AGY_SOCKS_PORT`)*
 
 ## Quick Start
 
@@ -109,8 +111,40 @@ You can override defaults via environment variables before or after sourcing `ag
 | `AGY_DIND_VOLUME` | `agy-dind-cache` | Named Docker volume for caching pulled images/layers in DinD (set to `""` to always use ephemeral storage). |
 | `AGY_DIND_MEMORY` | `4g` | Memory limit for the DinD sidecar (`--memory`). |
 | `AGY_DIND_PIDS` | `512` | Process limit for the DinD sidecar (`--pids-limit`). |
+| `AGY_SOCKS_PORT` | *(unset)* | Local host SOCKS5 port (e.g. `2222` from `ssh -fN -D 2222 ...`). When set, transparently routes all container and DinD internet traffic through that proxy with `--network=none` (no direct internet egress). |
+| `AGY_SOCKS_HOST` | `127.0.0.1` | Host address of the SOCKS5 proxy when `AGY_SOCKS_PORT` is set. |
+| `AGY_SINGBOX_IMAGE` | `ghcr.io/sagernet/sing-box:latest` | Sidecar image used for transparent TUN + Fake-IP DNS routing when `AGY_SOCKS_PORT` is set. |
 | `GEMINI_API_KEY` | *(unset)* | Forwarded into the `agy` container if set. |
 | `AGY_KEYRING_PASSWORD` | *(empty)* | Optional password used to unlock `gnome-keyring-daemon` inside the container. |
+
+## Transparent SOCKS5 Routing (Remote-Only Internet)
+
+To force `dagy` (and any DinD/Compose containers) to access the internet **only** through an SSH SOCKS5 tunnel on another host—without creating an extra Docker network or setting proxy env vars inside the container:
+
+1. **Start your SSH dynamic tunnel on the host** (keeps listening only on `127.0.0.1`):
+
+   ```bash
+   ssh -fN -D 2222 user@remote-host
+   ```
+
+2. **Run `dagy` with `AGY_SOCKS_PORT` set** (requires `socat` on the host and `/dev/net/tun`):
+
+   ```bash
+   AGY_SOCKS_PORT=2222 dagy
+   # or export it for all dagy commands in your shell:
+   export AGY_SOCKS_PORT=2222
+   dagy
+   ```
+
+   *(The first run pulls `ghcr.io/sagernet/sing-box:latest` automatically if it isn't already present locally.)*
+
+3. **Verify** from `dagy-shell`:
+
+   ```bash
+   AGY_SOCKS_PORT=2222 dagy-shell -c 'curl -s https://ifconfig.me && echo'
+   ```
+
+   This prints the remote host's public IP with no proxy environment variables set. Because the sidecar runs with `--network=none`, stopping the SSH tunnel fails closed rather than falling back to your local internet.
 
 ## Security Notes
 
@@ -121,9 +155,9 @@ You can override defaults via environment variables before or after sourcing `ag
 
 ## How It Works
 
-- **[`Dockerfile`](Dockerfile)**: Based on `debian:bookworm-slim`. Installs `docker-ce-cli`, `docker-buildx-plugin`, `docker-compose-plugin` (client only, no daemon), `pre-commit` (in a root-owned venv at `/opt/pre-commit`), `agy` into `/usr/local/bin/agy` (root-owned, read-only at runtime), and common CLI utilities (`git`, `ripgrep`, `jq`, `curl`, `less`, `python3`, `tini`, `dbus`, `gnome-keyring`). Creates an unprivileged `agy` user with configurable `UID`/`GID` build args and sets `git config --system safe.directory /app`.
-- **[`entrypoint.sh`](entrypoint.sh)**: Runs under `tini`, prepares runtime/state directories (including `PRE_COMMIT_HOME` inside the persistent config volume), starts a private D-Bus session and unlocks `gnome-keyring-daemon` for headless OAuth token storage inside `$XDG_DATA_HOME/keyrings`, and then `exec`s `agy`.
-- **[`agy-bashrc.sh`](agy-bashrc.sh)**: Manages the per-session DinD sidecar lifecycle (mTLS certs, readiness polling, graceful teardown on exit/interrupt), shell functions, aliases, and hardened `docker run` defaults.
+- **[`Dockerfile`](Dockerfile)**: Based on `debian:bookworm-slim`. Installs `docker-ce-cli`, `docker-buildx-plugin`, `docker-compose-plugin` (client only, no daemon), `pre-commit` (in a root-owned venv at `/opt/pre-commit`), `agy` into `/usr/local/bin/agy` (root-owned, read-only at runtime), and common CLI utilities (`git`, `ripgrep`, `jq`, `curl`, `less`, `python3`, `socat`, `tini`, `dbus`, `gnome-keyring`). Creates an unprivileged `agy` user with configurable `UID`/`GID` build args and sets `git config --system safe.directory /app`.
+- **[`entrypoint.sh`](entrypoint.sh)**: Runs under `tini`, prepares runtime/state directories (including `PRE_COMMIT_HOME` inside the persistent config volume), starts a private D-Bus session and unlocks `gnome-keyring-daemon` for headless OAuth token storage inside `$XDG_DATA_HOME/keyrings`, optionally runs the loopback Unix-to-TCP bridge when `AGY_SOCKS_PORT` is enabled, and then `exec`s `agy` (or `AGY_ENTRYPOINT_CMD` for `dagy-shell`).
+- **[`agy-bashrc.sh`](agy-bashrc.sh)**: Manages the per-session transparent `sing-box` proxy sidecar (when `AGY_SOCKS_PORT` is set), DinD sidecar lifecycle (mTLS certs, readiness polling, graceful teardown on exit/interrupt), shell functions, aliases, and hardened `docker run` defaults.
 - **[`.dockerignore`](.dockerignore)**: Limits the Docker build context to `entrypoint.sh`.
 
 ## Updating & Maintenance
